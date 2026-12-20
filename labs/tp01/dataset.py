@@ -8,6 +8,14 @@ FEATURE_COLUMNS = [
     "authorization_denials",
 ]
 
+INTEGER_FEATURES = frozenset(
+    {
+        "tool_calls",
+        "token_consumption",
+        "authorization_denials",
+    }
+)
+
 CLASS_PARAMETERS = {
     0: {
         "tool_calls": (10.0, 6.0),
@@ -23,11 +31,52 @@ CLASS_PARAMETERS = {
     },
 }
 
+
 def generate_class_samples(
     n_samples: int,
     label: int,
     rng: np.random.Generator,
 ) -> pd.DataFrame:
-    classes = CLASS_PARAMETERS[label]
-    
-    raise NotImplementedError
+
+    if n_samples < 0:
+        raise ValueError("n_samples must be non-negative")
+    if label not in CLASS_PARAMETERS:
+        raise ValueError(f"unsupported label: {label}")
+
+    params = CLASS_PARAMETERS[label]
+    data: dict[str, np.ndarray] = {}
+
+    for feature in FEATURE_COLUMNS:
+        mean, std = params[feature]
+        samples = rng.normal(loc=mean, scale=std, size=n_samples)
+        samples = np.clip(samples, a_min=0.0, a_max=None)
+        if feature in INTEGER_FEATURES:
+            samples = np.rint(samples)
+        data[feature] = samples
+
+    frame = pd.DataFrame(data, columns=FEATURE_COLUMNS)
+    frame["label"] = np.full(n_samples, label, dtype=np.int64)
+    return frame
+
+def generate_dataset(
+    n_samples: int = 2000,
+    suspicious_ratio: float = 0.3,
+    seed: int = 42,
+) -> pd.DataFrame:
+    if n_samples <= 0:
+        raise ValueError("n_samples must be positive")
+    if not np.isfinite(suspicious_ratio) or not (0.0 <= suspicious_ratio <= 1.0):
+        raise ValueError("suspicious_ratio must be finite and in [0, 1]")
+
+    rng = np.random.default_rng(seed)
+    n_suspicious = int(np.floor(n_samples * suspicious_ratio))
+    n_normal = n_samples - n_suspicious
+
+    frame = pd.concat(
+        [
+            generate_class_samples(n_normal, label=0, rng=rng),
+            generate_class_samples(n_suspicious, label=1, rng=rng),
+        ],
+        ignore_index=True,
+    )
+    return frame.iloc[rng.permutation(n_samples)].reset_index(drop=True)

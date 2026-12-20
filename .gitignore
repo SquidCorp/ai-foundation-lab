@@ -2,6 +2,9 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.ipynb_checkpoints/
+.virtual_documents/
+/Untitled*.ipynb
 .DS_Store
 *.egg-info/
 dist/
