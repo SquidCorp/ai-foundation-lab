@@ -82,4 +82,5 @@ def plot_feature_histograms(
             legend.set_title("")
     for ax in axes[n:]:
         ax.remove()
+    plt.close(fig)
     return fig

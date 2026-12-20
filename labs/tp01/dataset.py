@@ -80,3 +80,29 @@ def generate_dataset(
         ignore_index=True,
     )
     return frame.iloc[rng.permutation(n_samples)].reset_index(drop=True)
+
+def summarize_dataset(
+    dataset: pd.DataFrame,
+) -> pd.DataFrame:
+    STATISTIC = [
+        "Count",
+        "Mean",
+        "Std Deviation",
+        "Min.",
+        "Median",
+        "Max.",
+    ]
+
+    features = dataset[FEATURE_COLUMNS]
+    summary = features.agg(["count", "mean", "std", "min", "median", "max"])
+    summary.index = STATISTIC
+    return summary
+
+def pearson_correlation_matrices(
+    dataset: pd.DataFrame,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    features = dataset[FEATURE_COLUMNS]
+    full = features.corr(method="pearson")
+    normal = features.loc[dataset["label"] == 0].corr(method="pearson")
+    suspicious = features.loc[dataset["label"] == 1].corr(method="pearson")
+    return full, normal, suspicious
