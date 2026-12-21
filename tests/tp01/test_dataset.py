@@ -64,8 +64,10 @@ def test_no_nan_or_infinity():
 def test_integer_features_are_rounded():
     df = _generate(200, 0, seed=7)
     for column in ("tool_calls", "token_consumption", "authorization_denials"):
+        assert pd.api.types.is_integer_dtype(df[column].dtype)
         values = df[column].to_numpy()
         assert np.equal(values, np.rint(values)).all()
+    assert pd.api.types.is_float_dtype(df["execution_duration"].dtype)
 def test_generate_dataset_default_shape_and_class_counts():
     df = generate_dataset()
     assert df.shape == (2000, 5)

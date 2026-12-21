@@ -51,7 +51,7 @@ def generate_class_samples(
         samples = rng.normal(loc=mean, scale=std, size=n_samples)
         samples = np.clip(samples, a_min=0.0, a_max=None)
         if feature in INTEGER_FEATURES:
-            samples = np.rint(samples)
+            samples = np.rint(samples).astype(np.int64)
         data[feature] = samples
 
     frame = pd.DataFrame(data, columns=FEATURE_COLUMNS)
