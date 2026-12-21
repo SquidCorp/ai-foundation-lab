@@ -1,7 +1,13 @@
 import numpy as np
+import pandas as pd
 import pytest
 
-from labs.tp01.dataset import FEATURE_COLUMNS, generate_class_samples, generate_dataset
+from labs.tp01.dataset import (
+    FEATURE_COLUMNS,
+    generate_class_samples,
+    generate_dataset,
+    inject_label_noise,
+)
 
 COLUMNS = [*FEATURE_COLUMNS, "label"]
 
@@ -106,3 +112,89 @@ def test_generate_dataset_does_not_touch_global_numpy_rng():
     generate_dataset(n_samples=50, seed=1)
     after = np.random.random(3)
     assert np.array_equal(before, after)
+
+
+def test_inject_label_noise_does_not_mutate_original():
+    df = generate_dataset(n_samples=100, seed=0)
+    original = df.copy(deep=True)
+    noisy = inject_label_noise(df, noise_ratio=0.25, seed=42)
+    pd.testing.assert_frame_equal(df, original)
+    assert noisy is not df
+
+
+def test_inject_label_noise_flips_exact_count_without_replacement_and_preserves_features():
+    df = generate_dataset(n_samples=103, seed=1)
+    noisy = inject_label_noise(df, noise_ratio=0.1, seed=42)
+
+    pd.testing.assert_frame_equal(noisy[FEATURE_COLUMNS], df[FEATURE_COLUMNS])
+    flipped = noisy["label"] != df["label"]
+    assert int(flipped.sum()) == 10  # floor(103 * 0.1)
+    assert ((noisy.loc[flipped, "label"] + df.loc[flipped, "label"]) == 1).all()
+
+
+def test_inject_label_noise_boundary_ratios():
+    df = generate_dataset(n_samples=20, seed=2)
+    zero = inject_label_noise(df, noise_ratio=0.0, seed=42)
+    full = inject_label_noise(df, noise_ratio=1.0, seed=42)
+
+    pd.testing.assert_frame_equal(zero, df)
+    assert (full["label"] == (1 - df["label"])).all()
+
+
+def test_inject_label_noise_preserves_custom_index_and_order():
+    df = generate_dataset(n_samples=15, seed=3)
+    df.index = [f"row_{i}" for i in reversed(range(15))]
+    noisy = inject_label_noise(df, noise_ratio=0.4, seed=7)
+
+    assert list(noisy.index) == list(df.index)
+    pd.testing.assert_frame_equal(noisy[FEATURE_COLUMNS], df[FEATURE_COLUMNS])
+    assert int((noisy["label"] != df["label"]).sum()) == 6
+
+
+def test_inject_label_noise_reproducible_and_isolated_from_global_rng():
+    df = generate_dataset(n_samples=50, seed=4)
+    a = inject_label_noise(df, noise_ratio=0.2, seed=99)
+    b = inject_label_noise(df, noise_ratio=0.2, seed=99)
+    c = inject_label_noise(df, noise_ratio=0.2, seed=100)
+
+    pd.testing.assert_frame_equal(a, b)
+    assert not a["label"].equals(c["label"])
+
+    np.random.seed(0)
+    before = np.random.random(3)
+    np.random.seed(0)
+    inject_label_noise(df, noise_ratio=0.2, seed=99)
+    after = np.random.random(3)
+    assert np.array_equal(before, after)
+
+
+def test_inject_label_noise_rejects_invalid_ratio():
+    df = generate_dataset(n_samples=10, seed=5)
+    for ratio in (-0.1, 1.1, float("nan"), float("inf"), float("-inf"), True):
+        with pytest.raises(ValueError):
+            inject_label_noise(df, noise_ratio=ratio)
+
+
+def test_inject_label_noise_rejects_missing_or_invalid_labels():
+    df = generate_dataset(n_samples=10, seed=6)
+
+    with pytest.raises(ValueError):
+        inject_label_noise(df.drop(columns=["label"]), noise_ratio=0.2)
+
+    for bad_labels in (
+        [0, 1, 2, 0, 1, 0, 1, 0, 1, 0],
+        [0, -1, 1, 0, 1, 0, 1, 0, 1, 0],
+        [0, np.nan, 1, 0, 1, 0, 1, 0, 1, 0],
+        ["0", "1", "0", "1", "0", "1", "0", "1", "0", "1"],
+        [True, False, True, False, True, False, True, False, True, False],
+    ):
+        bad_df = df.copy()
+        bad_df["label"] = bad_labels
+        with pytest.raises(ValueError):
+            inject_label_noise(bad_df, noise_ratio=0.2)
+
+
+def test_inject_label_noise_empty_dataframe():
+    df = generate_dataset(n_samples=5, seed=7).iloc[0:0]
+    noisy = inject_label_noise(df, noise_ratio=0.5, seed=42)
+    pd.testing.assert_frame_equal(noisy, df)

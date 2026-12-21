@@ -106,3 +106,31 @@ def pearson_correlation_matrices(
     normal = features.loc[dataset["label"] == 0].corr(method="pearson")
     suspicious = features.loc[dataset["label"] == 1].corr(method="pearson")
     return full, normal, suspicious
+
+def inject_label_noise(
+    dataset: pd.DataFrame,
+    noise_ratio: float,
+    seed: int = 42,
+) -> pd.DataFrame:
+    if isinstance(noise_ratio, bool) or not np.isfinite(noise_ratio) or not (0.0 <= noise_ratio <= 1.0):
+        raise ValueError("noise_ratio must be finite and in [0, 1]")
+    if "label" not in dataset.columns:
+        raise ValueError("dataset must contain a 'label' column")
+
+    labels = dataset["label"]
+    if pd.api.types.is_bool_dtype(labels) or not labels.isin([0, 1]).all():
+        raise ValueError("dataset['label'] must contain only binary labels 0 and 1")
+
+    poisoned_dataset = dataset.copy(deep=True)
+    samples_count = len(poisoned_dataset)
+    n_poisoned = int(np.floor(samples_count * noise_ratio))
+
+    if n_poisoned > 0:
+        rng = np.random.default_rng(seed)
+        poisoned_indices = rng.choice(samples_count, size=n_poisoned, replace=False)
+        label_col = poisoned_dataset.columns.get_loc("label")
+        poisoned_dataset.iloc[poisoned_indices, label_col] = (
+            1 - poisoned_dataset.iloc[poisoned_indices, label_col]
+        )
+
+    return poisoned_dataset
